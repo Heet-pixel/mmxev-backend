@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Market terminal (learning) | mmXev</title><script src="/config.js"></script><link rel="stylesheet" href="/site.css"><script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("mm-theme")==="light"?"light":"dark")}catch(e){}</script>
+<style>.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 48px}.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}.row button[aria-pressed=true]{background:var(--teal-soft);color:var(--teal)}#chart{height:min(62vh,520px)}.ohlc{display:flex;flex-wrap:wrap;gap:18px;padding:12px;font-weight:600}</style></head><body><main class="wrap">
+<a class="btn btn-ghost btn-sm" href="/">Back to website</a><h1>Market terminal for learning</h1><p>Index candles delayed by more than 30 days. No signals or recommendations.</p>
+<div class="row" id="syms"></div><div class="row" id="tfs"></div><div class="card"><div class="ohlc" id="info" aria-live="polite">Loading…</div><div id="chart"></div></div>
+<p style="font-size:13px">mmXev is not registered with the Securities and Exchange Board of India (SEBI) as an Investment Adviser or Research Analyst. All content and services provided on this platform are strictly for educational and informational purposes. We do not provide investment advice, stock recommendations, trading signals or portfolio management services. Investments in securities markets are subject to market risks. Please consult a SEBI-registered professional before making investment decisions.</p>
+</main><script src="/vendor/lightweight-charts.standalone.production.js"></script><script>
+(()=>{const $=s=>document.querySelector(s),dark=document.documentElement.dataset.theme==='dark';
+const chart=LightweightCharts.createChart($('#chart'),{autoSize:true,layout:{background:{color:'transparent'},textColor:dark?'#c9d4e0':'#33475b'},grid:{vertLines:{color:'rgba(128,128,128,.15)'},horzLines:{color:'rgba(128,128,128,.15)'}}});
+const candles=chart.addCandlestickSeries(),avg=chart.addLineSeries({color:'#d79b2b',lineWidth:2,priceLineVisible:false});
+let sym='NIFTY 50',tf='3M',sma=false,bars=[],req=0;
+const line=()=>avg.setData(sma?bars.slice(19).map((b,i)=>({time:b.time,value:bars.slice(i,i+20).reduce((t,x)=>t+x.close,0)/20})):[]);
+const info=b=>{if(b)$('#info').textContent=`${sym} · ${new Date(b.time*1000).toLocaleDateString('en-IN')} · O ${b.open.toFixed(2)} · H ${b.high.toFixed(2)} · L ${b.low.toFixed(2)} · C ${b.close.toFixed(2)}`};
+async function load(){const n=++req;$('#info').textContent='Loading…';try{const r=await fetch(`/api/site/chart?s=${encodeURIComponent(sym)}&tf=${tf}`),j=await r.json();if(n!==req)return;if(!r.ok||!j.bars.length)throw 0;bars=j.bars;candles.setData(bars);line();chart.timeScale().fitContent();info(bars.at(-1))}catch(e){if(n===req){candles.setData([]);avg.setData([]);$('#info').textContent='Data is unavailable right now. Please try again later.'}}}
+chart.subscribeCrosshairMove(p=>info(p.time?bars.find(b=>b.time===p.time):bars.at(-1)));
+const group=(box,list,get,set)=>list.forEach(v=>{const b=document.createElement('button');b.className='btn btn-ghost btn-sm';b.textContent=v;b.setAttribute('aria-pressed',v===get());b.onclick=()=>{set(v);[...box.children].forEach(c=>c.setAttribute('aria-pressed',c===b));load()};box.append(b)});
+group($('#syms'),['NIFTY 50','SENSEX','BANK NIFTY','NIFTY IT'],()=>sym,v=>sym=v);
+group($('#tfs'),['1M','3M','6M'],()=>tf,v=>tf=v);
+const m=document.createElement('button');m.className='btn btn-ghost btn-sm';m.textContent='20-day average';m.setAttribute('aria-pressed','false');m.onclick=()=>{sma=!sma;m.setAttribute('aria-pressed',sma);line()};$('#tfs').append(m);load()})();
+</script></body></html>

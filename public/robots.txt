@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /admin
+Disallow: /app
+Disallow: /privacy
+
+Sitemap: https://mmxev.com/sitemap.xml

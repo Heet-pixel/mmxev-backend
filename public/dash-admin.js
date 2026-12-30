@@ -1,0 +1,19 @@
+(()=>{
+const{e,date,key,kpi,bars,rows,calendar}=UI,MODS=['Fundamentals','Technical','Fundamental','Candlesticks','Risk','Literacy'];
+let data,built=false;const box=document.querySelector('#t-over'),q=s=>box.querySelector(s);
+const status=s=>!s.active?'disabled':s.daysLeft<=0?'expired':'active';
+function list(){const t=q('#find').value.toLowerCase(),f=q('#st').value,a=data.students.filter(s=>(s.name+s.email+s.city+s.phone).toLowerCase().includes(t)&&(!f||status(s)===f));
+ q('#list').innerHTML=a.map(s=>`<button class="stu" data-e="${e(s.email)}"><span><b>${e(s.name)}</b>${s.demo?' <span class="badge">Demo</span>':''}<br><span class="mu">${e(s.email)}</span></span><span>${e(s.city||'—')}<br><span class="mu">${e(s.plan||'—')}</span></span><span>${s.completed.length}/6 modules<span class="meter" style="display:block"><i style="width:${s.completed.length/6*100}%"></i></span></span><span class="s ${status(s)}">${status(s)}</span></button>`).join('')||'<p class="mu">No students match.</p>'}
+function draw(){const s=data.students,now=Date.now(),month=key(now).slice(0,7),paid=data.orders.filter(o=>key(new Date(o.at)).startsWith(month)).reduce((t,o)=>t+o.amount,0);
+ const active=s.filter(x=>status(x)==='active').length,avg=s.length?Math.round(s.reduce((t,x)=>t+x.completed.length,0)/s.length/6*100):0;
+ const months=[5,4,3,2,1,0].map(i=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);return[d.toLocaleString('en-IN',{month:'short'}),s.filter(x=>x.startsAt&&key(new Date(x.startsAt)).startsWith(key(d).slice(0,7))).length]});
+ const seen={};data.logins.forEach(l=>(seen[l.day]=seen[l.day]||new Set).add(l.email));const counts=Object.fromEntries(Object.entries(seen).map(([k,v])=>[k,v.size]));
+ q('#top').innerHTML=(s.some(x=>x.demo)?'<div class="warn">Includes demo records. Remove them with <b>npm run demo:remove</b>.</div>':'')+`<div class="kpis">${kpi('Students',s.length)}${kpi('Active',active,s.length?active/s.length*100:0)}${kpi('Expiring in 7 days',s.filter(x=>x.daysLeft>0&&x.daysLeft<=7).length)}${kpi('Course fees this month','₹'+paid.toLocaleString('en-IN'))}${kpi('Average completion',avg+'%',avg)}${kpi('New enquiries',data.newLeads)}</div>
+ <div class="cols"><div class="card"><h2>New students by month</h2>${bars(months)}</div><div class="card"><h2>Students by plan</h2>${rows(['monthly','quarterly','yearly'].map(p=>[p,s.filter(x=>x.plan===p).length]))}</div></div>
+ <div class="cols"><div class="card">${calendar(counts)}<p class="mu">Students who signed in each day</p></div><div class="card"><h2>Module completions</h2>${rows(MODS.map((m,i)=>[m,s.filter(x=>x.completed.includes('m'+(i+1))).length]))}</div></div>`;list()}
+window.mmOverview=async()=>{if(!built){built=true;box.innerHTML='<h1>Admin dashboard</h1><div id="top"></div><div class="card"><h2>Student directory</h2><div class="filters"><input class="in" id="find" placeholder="Search name, email, city or phone"><select class="in" id="st"><option value="">All statuses</option><option>active</option><option>expired</option><option>disabled</option></select></div><div id="list"></div></div><dialog></dialog>';
+  q('#find').oninput=q('#st').onchange=list;
+  q('#list').onclick=ev=>{const b=ev.target.closest('[data-e]');if(!b)return;const s=data.students.find(x=>x.email===b.dataset.e);
+   q('dialog').innerHTML=`<h2>${e(s.name)}</h2>${[['Email',s.email],['Phone',s.phone||'—'],['City',s.city||'—'],['Course',s.course||'—'],['Plan',s.plan||'—'],['Joined',date(s.startsAt)],['Expires',date(s.expiresAt)],['Days left',Math.max(0,s.daysLeft)],['Completed',s.completed.length+' of 6']].map(([k,v])=>`<div class="li"><span class="mu">${k}</span><span>${e(v)}</span></div>`).join('')}<form method="dialog"><br><button class="btn">Close</button></form>`;q('dialog').showModal()}}
+ data=await api('/api/dash/admin');draw()};
+})();

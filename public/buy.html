@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Buy a plan · MMXEV</title><script src="/config.js"></script><link rel="stylesheet" href="/member.css"><script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("mm-theme")==="light"?"light":"dark")}catch(e){}</script>
+<style>.lc .btn{width:100%;margin-top:10px}.qr{display:block;width:100%;max-width:280px;margin:12px auto;background:#fff;border-radius:8px}</style></head><body><div class="login"><div class="card lc">
+<a class="lnk" href="/">Back to website</a><p id="msg" class="err" role="status"></p>
+<section id="plans"><h1>Choose your plan</h1><p class="mu">Educational course access only. Pay with Google Pay, PhonePe, Paytm or any UPI app.</p><div id="list"></div></section>
+<section id="qr" hidden><h1 id="amt"></h1><p id="wait" class="mu"></p><div id="code"><img class="qr" id="img" alt="UPI payment QR code"><a class="btn" id="intent">Open my UPI app</a></div><button class="btn g" id="change">Change plan</button></section>
+<section id="acct" hidden><h1 id="title"></h1><form id="fe"><input class="in" id="em" type="email" placeholder="you@gmail.com" autocomplete="email" required><button class="btn">Send code</button></form>
+<form id="fo" hidden><input class="in" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" required><button class="btn">Verify code</button></form>
+<form id="fp" hidden><input class="in" id="p1" type="password" autocomplete="new-password" placeholder="New password" required><input class="in" id="p2" type="password" autocomplete="new-password" placeholder="Type it again" required><button class="btn">Save password</button></form></section>
+<section id="done" hidden><h1>Password saved</h1><a class="btn" href="/login">Log in</a></section>
+<p class="mu" style="font-size:12px">mmXev is not registered with the Securities and Exchange Board of India (SEBI) as an Investment Adviser or Research Analyst. All content and services provided on this platform are strictly for educational and informational purposes. We do not provide investment advice, stock recommendations, trading signals or portfolio management services. Investments in securities markets are subject to market risks. Please consult a SEBI-registered professional before making investment decisions.</p><details><summary>Payment failed or money deducted?</summary><p class="mu">We will resolve it within 24 hours.</p><form id="fh"><input class="in" id="hc" placeholder="Your email or mobile" required><input class="in" id="hu" placeholder="UTR / transaction number"><textarea class="in" id="hi" rows="3" placeholder="What happened?" required></textarea><button class="btn g">Send to support</button></form></details>
+</div></div><script>
+const $=s=>document.querySelector(s);let email='',token='',purpose='buy',timer,choosing=false;
+const msg=t=>$('#msg').textContent=t||'';
+const show=v=>{['plans','qr','acct','done'].forEach(x=>$('#'+x).hidden=x!==v);if(v!=='qr')clearTimeout(timer)};
+const call=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json();if(!r.ok)throw new Error(j.error);return j};
+const step=n=>['fe','fo','fp'].forEach(x=>$('#'+x).hidden=x!==n);
+const account=p=>{purpose=p;$('#title').textContent=p==='reset'?'Reset your password':'Payment received. Create your account';step('fe');show('acct')};
+function render(o){$('#list').textContent='';Object.entries(o.plans).forEach(([k,p])=>{const b=document.createElement('button');b.className='btn';b.textContent=`${p.name} course plan: ₹${Number(p.amount).toLocaleString('en-IN')}`;b.onclick=async()=>{b.disabled=true;msg('');try{choosing=false;render(await call('/api/pay/buy',{plan:k}))}catch(e){msg(e.message);b.disabled=false}};$('#list').append(b)});
+ if(o.status==='PAID'&&!o.used)return account('buy');
+ if(!choosing&&['ACTIVE','QUEUED','PROCESSING','MANUAL_REVIEW'].includes(o.status)){show('qr');$('#amt').textContent='Pay ₹'+Number(o.plans[o.plan].amount).toLocaleString('en-IN');$('#code').hidden=!o.qr;if(o.qr){$('#img').src=o.qr;$('#intent').href=o.upi}
+  $('#wait').textContent={ACTIVE:'Scan to pay. Keep this page open.',QUEUED:'Another buyer is paying. Your QR appears here shortly.',PROCESSING:'Checking your payment…',MANUAL_REVIEW:'Your payment needs a manual check. We will resolve it within 24 hours.'}[o.status];
+  clearTimeout(timer);timer=setTimeout(poll,3000);return}
+ show('plans');if(!['NONE','PAID'].includes(o.status)&&!choosing)msg('That payment did not complete. If money left your account, contact support below.')}
+const poll=()=>call('/api/pay/order').then(render).catch(e=>{msg(e.message);timer=setTimeout(poll,6000)});
+const on=(id,fn)=>$(id).onsubmit=async e=>{e.preventDefault();msg('');const b=e.target.querySelector('button');b.disabled=true;try{await fn()}catch(x){msg(x.message)}b.disabled=false};
+on('#fe',async()=>{email=$('#em').value;const r=await call('/api/pay/otp',{email,purpose});step('fo');msg(r.message)});
+on('#fo',async()=>{token=(await call('/api/pay/verify',{email,otp:$('#otp').value})).token;msg('');step('fp')});
+on('#fp',async()=>{if($('#p1').value!==$('#p2').value)throw new Error('Passwords do not match.');await call('/api/pay/password',{email,token,password:$('#p1').value});show('done')});
+on('#fh',async()=>{const r=await call('/api/pay/ticket',{contact:$('#hc').value,utr:$('#hu').value,issue:$('#hi').value});$('#fh').reset();msg(r.message)});
+$('#change').onclick=()=>{choosing=true;show('plans')};
+location.hash==='#reset'?account('reset'):(render({status:'NONE',plans:{monthly:{name:'Monthly',amount:3500},quarterly:{name:'Quarterly',amount:7000},yearly:{name:'Yearly',amount:20000}}}),poll());
+</script></body></html>
