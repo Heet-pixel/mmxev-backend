@@ -5,15 +5,19 @@
   "scripts": {
     "start": "node server.js",
     "demo": "node demo.js",
-    "demo:remove": "node demo.js remove"
+    "demo:remove": "node demo.js remove",
+    "deploy": "wrangler deploy"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "mongodb": "^6.8.0",
     "nodemailer": "^6.9.14",
     "exceljs": "^4.4.0",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
   }
 }

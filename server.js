@@ -1,5 +1,6 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split(/\r?\n/)){const m=/^([A-Z_]+)=(.*)$/.exec(l);if(m&&process.env[m[1]]===undefined)process.env[m[1]]=m[2].trim()}}catch{}
+const WORKER=globalThis.navigator?.userAgent==='Cloudflare-Workers',ROOT=typeof __dirname==='string'?__dirname:'/';
+try{for(const l of fs.readFileSync(path.join(ROOT,'.env'),'utf8').split(/\r?\n/)){const m=/^([A-Z_]+)=(.*)$/.exec(l);if(m&&process.env[m[1]]===undefined)process.env[m[1]]=m[2].trim()}}catch{}
 const{MongoClient}=require('mongodb');let nodemailer;try{nodemailer=require('nodemailer')}catch{}
 const PROD=process.env.NODE_ENV==='production',PORT=process.env.PORT||3000,MONGO=process.env.MONGODB_URI||'mongodb://127.0.0.1:27017/marketpulse';
 const ADMINS=String(process.env.ADMIN_EMAILS||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean),ADMIN_PASS=process.env.ADMIN_PASSWORD||'';
@@ -19,8 +20,8 @@ const cookies=req=>Object.fromEntries((req.headers.cookie||'').split('; ').filte
 const SAMESITE=({strict:'Strict',lax:'Lax',none:'None'})[String(process.env.COOKIE_SAMESITE||'lax').toLowerCase()]||'Lax';
 const ckv=(req,k,v,age)=>`${k}=${v}; HttpOnly; SameSite=${SAMESITE}; Path=/${process.env.COOKIE_DOMAIN?'; Domain='+process.env.COOKIE_DOMAIN:''}${age!=null?'; Max-Age='+age:''}${(SAMESITE==='None'||req.headers['x-forwarded-proto']==='https'||process.env.COOKIE_SECURE==='1')?'; Secure':''}`;
 const rl=new Map(),limit=(k,max,ms)=>{const n=Date.now(),r=rl.get(k)||{c:0,t:n};if(n-r.t>ms){r.c=0;r.t=n}r.c++;rl.set(k,r);return r.c<=max};
-setInterval(()=>{for(const[k,r]of rl)if(Date.now()-r.t>36e5)rl.delete(k)},6e5).unref();
-const clientIp=req=>(process.env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress;
+if(!WORKER)setInterval(()=>{for(const[k,r]of rl)if(Date.now()-r.t>36e5)rl.delete(k)},6e5).unref();
+const clientIp=req=>WORKER?String(req.headers['cf-connecting-ip']||'local'):(process.env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress;
 let U,DB;
 async function mail(to,code){const t=process.env.SMTP_HOST&&process.env.SMTP_USER&&nodemailer&&nodemailer.createTransport({host:process.env.SMTP_HOST,port:+process.env.SMTP_PORT||587,secure:process.env.SMTP_PORT==='465',auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
  if(!t){if(PROD)throw new Error('Email is not configured');console.log(`[DEV] OTP for ${to}: ${code}`);return false}
@@ -112,7 +113,7 @@ const allowed=o=>!!o&&(ORIGINS.includes(o)||(process.env.ALLOW_LOCALHOST!=='0'&&
 const X=require('./features.js')({db:()=>U&&DB,json,body,limit});
 const PAY=require('./pay.js')({db:()=>U&&DB,json,body,limit,hashPw,hx,eq,mail,cookies,ckv,addM});
 /* ---------- website (public/) ---------- */
-const PUB=path.join(__dirname,'public'),TYPES={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.ico':'image/x-icon','.xml':'application/xml','.txt':'text/plain'};
+const PUB=path.join(ROOT,'public'),TYPES={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.ico':'image/x-icon','.xml':'application/xml','.txt':'text/plain'};
 function site(res,p){let f;try{f=path.join(PUB,decodeURIComponent(p))}catch{f=PUB}
  const send=(file,code)=>{res.writeHead(code,{'Content-Type':TYPES[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN'});res.end(fs.readFileSync(file))};
  const hit=(f===PUB||f.startsWith(PUB+path.sep))&&!/[\\/][._]/.test(f.slice(PUB.length))&&[f,f+'.html',path.join(f,'index.html')].find(x=>{try{return fs.statSync(x).isFile()}catch{return false}});
@@ -149,7 +150,9 @@ const server=http.createServer(async(req,res)=>{let u;try{u=new URL('http://x'+(
  if(p==='/api/learn'){if(req.method==='POST'){const id=String((await body(req)).module||'');if(!/^m[1-6]$/.test(id))return json(res,400,{error:'Unknown module'});await U.updateOne({_id:usr._id},{$addToSet:{completed:id}});usr.completed=[...new Set([...(usr.completed||[]),id])]}return json(res,200,{completed:usr.completed||[]})}
  res.writeHead(404);res.end('Not found');
  }catch(e){console.error(e.message);if(!res.headersSent)json(res,500,{error:'Something went wrong. Please try again.'})}});
-for(const s of['SIGINT','SIGTERM'])process.on(s,()=>{server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref()});
+if(!WORKER)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>{server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref()});
 process.on('unhandledRejection',e=>console.error('Unhandled:',e&&e.message));
 server.listen(PORT,()=>console.log(`API running on port ${PORT} (allowed frontend origins: ${ORIGINS.join(', ')||'none - set FRONTEND_ORIGIN'})`));
-(function boot(){init().then(()=>console.log('MongoDB connected, login is ready')).catch(e=>{console.error('\nCould not connect to MongoDB at '+MONGO.replace(/\/\/[^@/]*@/,'//***@')+'\n'+e.message+'\nThe website is running; login will work once MongoDB is reachable (retrying every 10s). Set MONGODB_URI if needed.');U=undefined;setTimeout(boot,1e4)})})();
+let starting;
+module.exports.ready=()=>starting||(starting=init().catch(e=>{starting=U=undefined;throw e}));
+if(!WORKER)(function boot(){init().then(()=>console.log('MongoDB connected, login is ready')).catch(e=>{console.error('\nCould not connect to MongoDB at '+MONGO.replace(/\/\/[^@/]*@/,'//***@')+'\n'+e.message+'\nThe website is running; login will work once MongoDB is reachable (retrying every 10s). Set MONGODB_URI if needed.');U=undefined;setTimeout(boot,1e4)})})();
